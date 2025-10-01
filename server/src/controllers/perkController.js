@@ -56,10 +56,13 @@ export async function getAllPerks(req, res, next) {
 // Create a new perk
 export async function createPerk(req, res, next) {
   try {
+    if (!req.body || Object.keys(req.body).length === 0) {
+      return res.status(400).json({ message: 'Request body is required' });
+    }
     // validate request body against schema
     const { value, error } = perkSchema.validate(req.body);
     if (error) return res.status(400).json({ message: error.message });
-     // ...value spreads the validated fields
+    // ...value spreads the validated fields
     const doc = await Perk.create({ ...value});
     res.status(201).json({ perk: doc });
   } catch (err) {
@@ -70,7 +73,28 @@ export async function createPerk(req, res, next) {
 // TODO
 // Update an existing perk by ID and validate only the fields that are being updated 
 export async function updatePerk(req, res, next) {
-  
+  try {
+    // require a non-empty body for patch
+    if (!req.body || Object.keys(req.body).length === 0) {
+      return res.status(400).json({ message: 'Request body is required' });
+    }
+    // make all schema keys optional for partial updates
+    const updateSchema = perkSchema.fork(
+      ['title', 'description', 'category', 'discountPercent', 'merchant'],
+      (s) => s.optional()
+    );
+    // validate only provided fields and strip unknowns
+    const { value, error } = updateSchema.validate(req.body, { allowUnknown: false, stripUnknown: true });
+    if (error) return res.status(400).json({ message: error.message });
+    // update the perk
+    const updatedPerk = await Perk.findByIdAndUpdate(req.params.id, value, { new: true, runValidators: true });
+    if (!updatedPerk) return res.status(404).json({ message: 'Perk not found' });
+    
+    res.json({ perk: updatedPerk });
+  } catch (err) {
+    if (err.code === 11000) return res.status(409).json({ message: 'Duplicate perk for this merchant' });
+    next(err);
+  }
 }
 
 
